@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#1a1a2e"/>
+      <stop offset="100%" style="stop-color:#16213e"/>
+    </linearGradient>
+    <linearGradient id="note" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" style="stop-color:#00d2ff"/>
+      <stop offset="100%" style="stop-color:#3a7bd5"/>
+    </linearGradient>
+    <linearGradient id="beam" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" style="stop-color:#00d2ff"/>
+      <stop offset="100%" style="stop-color:#3a7bd5"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Background circle -->
+  <rect x="4" y="4" width="120" height="120" rx="24" ry="24" fill="url(#bg)" stroke="#3a7bd5" stroke-width="2"/>
+
+  <!-- Music note stem -->
+  <rect x="68" y="30" width="6" height="60" rx="3" fill="url(#note)"/>
+
+  <!-- Note head (filled ellipse) -->
+  <ellipse cx="56" cy="88" rx="18" ry="13" fill="url(#note)" transform="rotate(-20,56,88)"/>
+
+  <!-- Note flag -->
+  <path d="M74 30 Q94 36 88 52 Q82 42 74 44 Z" fill="url(#beam)"/>
+
+  <!-- Second note (smaller, offset) -->
+  <rect x="94" y="42" width="4" height="44" rx="2" fill="url(#note)" opacity="0.7"/>
+  <ellipse cx="84" cy="84" rx="13" ry="10" fill="url(#note)" opacity="0.7" transform="rotate(-20,84,84)"/>
+  <path d="M98 42 Q112 46 108 58 Q104 50 98 52 Z" fill="url(#beam)" opacity="0.7"/>
+
+  <!-- Terminal prompt symbol -->
+  <text x="16" y="112" font-family="monospace" font-size="11" fill="#00d2ff" opacity="0.5">&gt;_</text>
+</svg>

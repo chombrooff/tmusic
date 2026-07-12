@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=TMusic10
+Comment=Terminal music player with ncmpcpp-style interface — play local audio, search YouTube, & watch videos
+Exec=tmusic10
+Icon=tmusic10
+Terminal=true
+Categories=Audio;Music;Player;TerminalEmulator;
+Keywords=music;player;terminal;tui;youtube;audio;
+StartupNotify=false
