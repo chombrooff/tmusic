@@ -1,3 +1,8 @@
+mod config;
+mod cover_art;
+mod equalizer;
+mod lyrics;
+mod mpris;
 mod app;
 mod browser;
 mod library;
@@ -24,17 +29,22 @@ use ratatui::{backend::CrosstermBackend, Terminal};
 use std::{io, time::Duration};
 
 use crate::app::{App, Page, YouTubeMode};
+use crate::config::Config;
 use crate::player::PlayStatus;
 use crate::visualizer::{Visualizer, VisualizerMode};
 
-fn parse_args() -> VisualizerMode {
+fn resolve_visualizer(args_vis: Option<VisualizerMode>, config_vis: &str) -> VisualizerMode {
+    args_vis.unwrap_or_else(|| VisualizerMode::from_str(config_vis).unwrap_or(VisualizerMode::Bars))
+}
+
+fn parse_args() -> Option<VisualizerMode> {
     let args: Vec<String> = std::env::args().collect();
     let mut i = 1;
     while i < args.len() {
         if args[i] == "--visualizer" {
             if let Some(val) = args.get(i + 1) {
                 if let Some(mode) = VisualizerMode::from_str(val) {
-                    return mode;
+                    return Some(mode);
                 } else {
                     eprintln!("Unknown visualizer mode '{}'. Use: off | bars | radial | wave | mirror | pulse | dynamic", val);
                     std::process::exit(1);
@@ -46,7 +56,7 @@ fn parse_args() -> VisualizerMode {
         }
         i += 1;
     }
-    VisualizerMode::Bars
+    None
 }
 
 fn main() -> Result<()> {
@@ -56,8 +66,12 @@ fn main() -> Result<()> {
         .map(|f| f.into_raw_fd())
         .map(|fd| unsafe { libc::dup2(fd, libc::STDERR_FILENO) });
 
-    let vis_mode = parse_args();
-    let visualizer = Visualizer::new(vis_mode);
+    let config = Config::load();
+    let args_vis = parse_args();
+    let vis_mode = resolve_visualizer(args_vis, &config.visualizer);
+    let visualizer = Visualizer::new(vis_mode)
+        .with_sensitivity(config.sensitivity);
+    let default_volume = config.default_volume;
 
     enable_raw_mode()?;
     let mut stdout = io::stdout();
@@ -65,7 +79,7 @@ fn main() -> Result<()> {
     let backend  = CrosstermBackend::new(stdout);
     let mut term = Terminal::new(backend)?;
 
-    let result = run_app(&mut term, visualizer);
+    let result = run_app(&mut term, visualizer, default_volume, config);
 
     disable_raw_mode()?;
     execute!(term.backend_mut(), LeaveAlternateScreen, DisableMouseCapture)?;
@@ -80,8 +94,10 @@ fn main() -> Result<()> {
 fn run_app<B: ratatui::backend::Backend>(
     terminal: &mut Terminal<B>,
     visualizer: Visualizer,
+    default_volume: f32,
+    config: Config,
 ) -> Result<()> {
-    let mut app = App::new(visualizer)?;
+    let mut app = App::new(visualizer, default_volume, &config)?;
 
     loop {
         terminal.draw(|f| ui::draw(f, &app))?;
@@ -139,6 +155,26 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         return;
     }
 
+    // ── EQ page-specific handling ─────────────────────────────────
+    if app.page == Page::Eq {
+        match key.code {
+            KeyCode::Up | KeyCode::Char('k') => app.eq_state.selected_band = app.eq_state.selected_band.saturating_sub(1),
+            KeyCode::Down | KeyCode::Char('j') => {
+                if app.eq_state.selected_band + 1 < crate::equalizer::BAND_COUNT {
+                    app.eq_state.selected_band += 1;
+                }
+            }
+            KeyCode::Left | KeyCode::Char('h') => app.eq_adjust_gain(-1.0),
+            KeyCode::Right | KeyCode::Char('l') => app.eq_adjust_gain(1.0),
+            KeyCode::Char(' ') => app.eq_toggle_enabled(),
+            KeyCode::Char('r') | KeyCode::Char('R') => app.eq_reset(),
+            KeyCode::Char('e') | KeyCode::Char('E') => app.toggle_eq_page(),
+            KeyCode::Esc | KeyCode::Backspace => { let _ = app.go_back(); }
+            _ => {}
+        }
+        return;
+    }
+
     match key.code {
         // ── App ──────────────────────────────────────────────────────
         KeyCode::Char('q') | KeyCode::Char('Q') => app.quit(),
@@ -156,6 +192,11 @@ fn handle_key(app: &mut App, key: KeyEvent) {
 
         KeyCode::Enter     => if let Err(e) = app.enter() { app.status_msg = format!("Error: {}", e); }
         KeyCode::Backspace | KeyCode::Esc => if let Err(e) = app.go_back() { app.status_msg = format!("Error: {}", e); }
+
+        // ── Cover art (Alt+C) ────────────────────────────────────────
+        KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::ALT) => {
+            crate::cover_art::open_cover_external();
+        }
 
         // ── Queue management ────────────────────────────────────────
         KeyCode::Char('a') | KeyCode::Char('A') => app.add_to_queue(),
@@ -197,6 +238,9 @@ fn handle_key(app: &mut App, key: KeyEvent) {
             }
         }
         KeyCode::Char('t') | KeyCode::Char('T') => app.cycle_theme(),
+
+        // ── EQ toggle ────────────────────────────────────────────────
+        KeyCode::Char('e') | KeyCode::Char('E') => app.toggle_eq_page(),
 
         // ── Playback ─────────────────────────────────────────────────
         KeyCode::Char(' ')        => app.play_or_pause(),

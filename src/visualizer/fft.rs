@@ -3,69 +3,10 @@ use std::time::Duration;
 
 use rustfft::{Fft, FftPlanner, num_complex::Complex};
 
-#[derive(Debug, Clone, PartialEq)]
-pub enum VisualizerMode {
-    Off,
-    Bars,
-    Radial,
-    Wave,
-    MirrorBars,
-    Pulse,
-    DynamicFrequency,
-}
-
-impl VisualizerMode {
-    pub fn from_str(s: &str) -> Option<Self> {
-        match s.to_lowercase().as_str() {
-            "off" => Some(VisualizerMode::Off),
-            "bars" => Some(VisualizerMode::Bars),
-            "radial" | "circle" => Some(VisualizerMode::Radial),
-            "wave" => Some(VisualizerMode::Wave),
-            "mirror" | "mirrorbars" => Some(VisualizerMode::MirrorBars),
-            "pulse" => Some(VisualizerMode::Pulse),
-            "dynamic" | "dynamicfrequency" => Some(VisualizerMode::DynamicFrequency),
-            _ => None,
-        }
-    }
-
-    pub fn label(&self) -> &'static str {
-        match self {
-            VisualizerMode::Off => "Off",
-            VisualizerMode::Bars => "Bars",
-            VisualizerMode::Radial => "Radial",
-            VisualizerMode::Wave => "Wave",
-            VisualizerMode::MirrorBars => "Mirror Bars",
-            VisualizerMode::Pulse => "Pulse",
-            VisualizerMode::DynamicFrequency => "Dynamic",
-        }
-    }
-
-    pub fn next(&self) -> Self {
-        match self {
-            VisualizerMode::Off => VisualizerMode::Bars,
-            VisualizerMode::Bars => VisualizerMode::Radial,
-            VisualizerMode::Radial => VisualizerMode::Wave,
-            VisualizerMode::Wave => VisualizerMode::MirrorBars,
-            VisualizerMode::MirrorBars => VisualizerMode::Pulse,
-            VisualizerMode::Pulse => VisualizerMode::DynamicFrequency,
-            VisualizerMode::DynamicFrequency => VisualizerMode::Off,
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct BarState {
-    pub current: f64,
-    pub peak: f64,
-    pub peak_hold: u32,
-    pub velocity: f64,
-}
-
-impl BarState {
-    pub fn new() -> Self {
-        BarState { current: 0.0, peak: 0.0, peak_hold: 0, velocity: 0.0 }
-    }
-}
+use crate::visualizer::model::{
+    VisualizerMode, BarState,
+    NUM_BARS, DECAY_SPEED, GRAVITY, PEAK_HOLD_MAX, PEAK_DECAY, RISE_SPEED,
+};
 
 pub struct Visualizer {
     pub mode: VisualizerMode,
@@ -75,20 +16,11 @@ pub struct Visualizer {
     pub pulse_value: f64,
     pub wave_buffer: Vec<f64>,
     frame_count: u64,
-    // FFT state
     fft: Option<Arc<dyn Fft<f32>>>,
     fft_size: usize,
     hann_window: Vec<f32>,
-    // Temporal smoothing for glava-style fluid motion
     prev_spectrum: Vec<f64>,
 }
-
-const NUM_BARS: usize = 32;
-const DECAY_SPEED: f64 = 0.06;
-const GRAVITY: f64 = 0.002;
-const PEAK_HOLD_MAX: u32 = 8;
-const PEAK_DECAY: f64 = 0.01;
-const RISE_SPEED: f64 = 0.30;
 
 impl Visualizer {
     pub fn new(mode: VisualizerMode) -> Self {
@@ -123,15 +55,12 @@ impl Visualizer {
     fn adaptive_fft_size(sample_rate: u32) -> usize {
         let target_ms = 50;
         let ideal = (sample_rate as f64 * target_ms as f64 / 1000.0) as usize;
-        let power = (ideal.next_power_of_two()).clamp(512, 4096);
-        power
+        (ideal.next_power_of_two()).clamp(512, 4096)
     }
 
     fn ensure_fft_for_sample_rate(&mut self, sample_rate: u32) {
         let target = Self::adaptive_fft_size(sample_rate);
-        if target == self.fft_size {
-            return;
-        }
+        if target == self.fft_size { return; }
         self.fft_size = target;
         self.hann_window = (0..target)
             .map(|i| {
@@ -153,9 +82,7 @@ impl Visualizer {
     ) {
         if self.mode == VisualizerMode::Off {
             for s in &mut self.bar_states {
-                s.current = 0.0;
-                s.peak = 0.0;
-                s.peak_hold = 0;
+                s.current = 0.0; s.peak = 0.0; s.peak_hold = 0;
             }
             self.pulse_value = 0.0;
             self.wave_buffer.clear();
@@ -175,12 +102,10 @@ impl Visualizer {
 
         self.frame_count += 1;
 
-        // Use real audio data when available
         if let Some(samples) = samples {
             self.ensure_fft_for_sample_rate(sample_rate);
             let fft_size = self.fft_size;
 
-            // Decimate to mono
             let mono_count = samples.len() / channels as usize;
             if mono_count >= 64 {
                 let effective = mono_count.min(fft_size);
@@ -196,10 +121,8 @@ impl Visualizer {
                     }
                 }
 
-                // Compute FFT spectrum
                 let mut spectrum = self.compute_spectrum(&buf, sample_rate);
 
-                // Temporal smoothing for glava-style fluid motion
                 let smooth = 0.35;
                 for (i, b) in spectrum.iter_mut().enumerate() {
                     if i < self.prev_spectrum.len() {
@@ -208,7 +131,6 @@ impl Visualizer {
                 }
                 self.prev_spectrum = spectrum.clone();
 
-                // Update bar states from spectrum
                 for (i, s) in self.bar_states.iter_mut().enumerate() {
                     let target = if i < spectrum.len() {
                         (spectrum[i] * self.sensitivity).min(1.0)
@@ -229,19 +151,14 @@ impl Visualizer {
                         s.peak = s.current;
                         s.peak_hold = PEAK_HOLD_MAX;
                     } else {
-                        if s.peak_hold > 0 {
-                            s.peak_hold -= 1;
-                        } else {
-                            s.peak = (s.peak - PEAK_DECAY).max(0.0);
-                        }
+                        if s.peak_hold > 0 { s.peak_hold -= 1; }
+                        else { s.peak = (s.peak - PEAK_DECAY).max(0.0); }
                     }
                 }
 
-                // Pulse from RMS energy
                 let rms = (buf.iter().map(|s| s * s).sum::<f32>() / buf.len() as f32).sqrt() as f64;
                 self.pulse_value = (rms * 10.0).clamp(0.02, 1.0);
 
-                // Store raw waveform for Wave mode
                 let wave_len = mono_count.min(2048);
                 self.wave_buffer = samples[..wave_len * channels as usize]
                     .iter()
@@ -249,14 +166,12 @@ impl Visualizer {
                     .map(|&s| ((s as f64) + 1.0) * 0.5)
                     .collect();
             } else {
-                // Not enough samples yet
                 for s in &mut self.bar_states {
                     s.current = (s.current - DECAY_SPEED).max(0.0);
                 }
                 self.pulse_value = (self.pulse_value - DECAY_SPEED).max(0.02);
             }
         } else {
-            // No samples available (just started playing)
             for s in &mut self.bar_states {
                 s.current = (s.current - DECAY_SPEED).max(0.0);
                 s.peak = (s.peak - PEAK_DECAY).max(0.0);
@@ -330,12 +245,9 @@ impl Visualizer {
             }
         }
 
-        // Normalize and apply squaring for visual punch
         let max_bar = bars.iter().cloned().fold(0.0f64, f64::max);
         if max_bar > 0.0 {
-            for b in &mut bars {
-                *b = ((*b / max_bar) * 1.2).min(1.0);
-            }
+            for b in &mut bars { *b = ((*b / max_bar) * 1.2).min(1.0); }
         }
 
         bars
@@ -350,10 +262,7 @@ impl Visualizer {
     }
 
     pub fn wave_points(&self, _secs: f64, width: usize) -> Vec<f64> {
-        if self.wave_buffer.len() < 2 || width < 2 {
-            // Fallback: flat line
-            return vec![0.5; width];
-        }
+        if self.wave_buffer.len() < 2 || width < 2 { return vec![0.5; width]; }
 
         let sample_count = self.wave_buffer.len();
         (0..width)
@@ -369,7 +278,6 @@ impl Visualizer {
             })
             .collect()
     }
-
 }
 
 impl Default for Visualizer {
@@ -378,29 +286,31 @@ impl Default for Visualizer {
     }
 }
 
-pub fn visualizer_color_themed(
-    height: f64,
-    low: (u8, u8, u8),
-    mid: (u8, u8, u8),
-    high: (u8, u8, u8),
-) -> (u8, u8, u8) {
-    let height = height.clamp(0.0, 1.0);
-    if height < 0.35 {
-        let t = height / 0.35;
-        lerp_rgb(low, mid, t)
-    } else if height < 0.65 {
-        let t = (height - 0.35) / 0.30;
-        lerp_rgb(mid, high, t)
-    } else {
-        let t = (height - 0.65) / 0.35;
-        lerp_rgb(high, (255, 255, 255), t)
-    }
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-fn lerp_rgb(a: (u8, u8, u8), b: (u8, u8, u8), t: f64) -> (u8, u8, u8) {
-    (
-        (a.0 as f64 + (b.0 as f64 - a.0 as f64) * t) as u8,
-        (a.1 as f64 + (b.1 as f64 - a.1 as f64) * t) as u8,
-        (a.2 as f64 + (b.2 as f64 - a.2 as f64) * t) as u8,
-    )
+    #[test]
+    fn test_adaptive_fft_size() {
+        assert_eq!(Visualizer::adaptive_fft_size(44100), 4096);
+        assert_eq!(Visualizer::adaptive_fft_size(48000), 4096);
+        assert_eq!(Visualizer::adaptive_fft_size(96000), 4096);
+        assert_eq!(Visualizer::adaptive_fft_size(22050), 2048);
+        assert_eq!(Visualizer::adaptive_fft_size(8000), 512);
+    }
+
+    #[test]
+    fn test_off_mode_does_nothing() {
+        let mut vis = Visualizer::new(VisualizerMode::Off);
+        vis.update(Duration::ZERO, true, Some(&[0.0; 2048]), 44100, 2);
+        assert!(vis.bar_heights().iter().all(|&b| b == 0.0));
+    }
+
+    #[test]
+    fn test_sensitivity_affects_output() {
+        let vis = Visualizer::new(VisualizerMode::Bars).with_sensitivity(2.0);
+        assert!((vis.sensitivity - 2.0).abs() < 0.01);
+        let vis2 = Visualizer::new(VisualizerMode::Bars).with_sensitivity(3.0);
+        assert!((vis2.sensitivity - 2.0).abs() < 0.01);
+    }
 }

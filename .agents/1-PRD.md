@@ -249,3 +249,26 @@ Menjadi terminal music player paling elegan, kaya fitur, dan modern untuk Linux 
 - User menjalankan di terminal dengan truecolor support
 - User sudah install yt-dlp, ffmpeg, dan mpv (opsional)
 - Rust toolchain tersedia untuk build
+
+---
+
+## 📄 BAGIAN 7: Aturan Modularitas
+
+Seluruh pengembangan wajib mengikuti prinsip modularitas dengan aturan berikut:
+
+1. **Jangan membuat file yang terlalu besar.**
+2. **Targetkan setiap file maksimal sekitar 300–500 baris.**
+3. **Jika sebuah file diperkirakan melebihi 500 baris, pecah menjadi beberapa file** berdasarkan tanggung jawab (Single Responsibility Principle).
+4. **Setiap modul harus memiliki folder sendiri** yang berisi:
+   - **Model** — Struktur data, enum, tipe
+   - **Service** — Logika bisnis
+   - **Repository** — Akses data / I/O
+   - **Controller/API** — Handler / event binding
+   - **UI/Component** — Render / widget
+   - **Utility** — Fungsi bantu
+5. **Hindari fungsi yang terlalu panjang;** usahakan maksimal 30–50 baris.
+6. **Jangan menggabungkan banyak fitur yang tidak berkaitan** dalam satu file.
+7. **Utamakan keterbacaan, kemudahan pengujian, dan kemudahan pemeliharaan.**
+8. **Sebelum menambahkan kode baru, periksa apakah sebaiknya dibuat file baru** daripada memperbesar file yang sudah ada.
+9. **Jika sebuah file mulai terlalu besar, lakukan pemecahan secara bertahap** tanpa mengubah perilaku aplikasi.
+10. **Pertahankan struktur proyek yang konsisten** dan mudah dipahami oleh AI maupun pengembang.

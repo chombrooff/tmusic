@@ -185,16 +185,21 @@ tmusic10/
 ├── uninstall.sh        # Uninstall script
 └── src/
     ├── main.rs         # Event loop, terminal, CLI args
-    ├── app.rs          # App state, actions, YouTube workflow
-    ├── browser.rs      # Music folder browser (~/Music)
-    ├── library.rs      # Music library scanner + JSON cache
-    ├── player.rs       # Audio engine (rodio) + ID3 tags
-    ├── playlist.rs     # .m3u save/load
-    ├── queue.rs        # Queue with shuffle & repeat
-    ├── theme.rs        # 5 color themes
-    ├── ui.rs           # TUI rendering (ratatui)
-    ├── visualizer.rs   # FFT spectrum visualizer (7 modes)
-    └── youtube.rs      # YouTube search + download + video playback
+    ├── app/            # App state machine (model, service, navigation, handlers)
+    ├── browser/        # Music folder browser (~/Music)
+    ├── config/         # Config load/save & keybinding parser
+    ├── cover_art/      # ID3/FLAC cover extraction
+    ├── equalizer.rs    # 10-band biquad filter EQ
+    ├── library/        # Music library scanner + JSON cache
+    ├── lyrics.rs       # LRC parser + sync engine
+    ├── mpris.rs        # D-Bus MPRIS2 server
+    ├── player/         # Audio engine (model, decoder, service, crossfade)
+    ├── playlist/       # .m3u save/load
+    ├── queue/          # Queue with shuffle & repeat
+    ├── theme/          # 5 color themes
+    ├── ui/             # TUI rendering (pages, components, visualizer)
+    ├── visualizer/     # FFT spectrum visualizer (7 modes)
+    └── youtube/        # YouTube search + download + video playback
 ```
 
 ---

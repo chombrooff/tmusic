@@ -44,12 +44,9 @@ pub struct Queue {
 impl Queue {
     pub fn new() -> Self {
         Queue {
-            entries:        Vec::new(),
-            selected_index: 0,
-            play_order:     Vec::new(),
-            play_pos:       0,
-            shuffle:        false,
-            repeat:         RepeatMode::Off,
+            entries: Vec::new(), selected_index: 0,
+            play_order: Vec::new(), play_pos: 0,
+            shuffle: false, repeat: RepeatMode::Off,
         }
     }
 
@@ -72,9 +69,7 @@ impl Queue {
         for (name, path, duration) in entries {
             self.add_with_duration(name, path, duration);
         }
-        if self.shuffle {
-            self.reshuffle();
-        }
+        if self.shuffle { self.reshuffle(); }
     }
 
     pub fn clear(&mut self) {
@@ -102,12 +97,10 @@ impl Queue {
         let n = self.entries.len();
         let mut order: Vec<usize> = (0..n).collect();
         let seed = self.entries.first()
-            .map(|e| {
-                e.path.to_string_lossy().as_bytes().iter()
-                    .fold(0usize, |acc, &b| acc.wrapping_mul(31).wrapping_add(b as usize))
-            })
+            .map(|e| e.path.to_string_lossy().as_bytes().iter()
+                .fold(0usize, |acc, &b| acc.wrapping_mul(31).wrapping_add(b as usize)))
             .unwrap_or(42);
-        lcg_shuffle(&mut order, seed);
+        crate::queue::service::lcg_shuffle(&mut order, seed);
         if let Some(cur) = current_entry_idx {
             if let Some(pos) = order.iter().position(|&i| i == cur) {
                 order.swap(0, pos);
@@ -117,25 +110,17 @@ impl Queue {
         self.play_order = order;
     }
 
-    pub fn cycle_repeat(&mut self) {
-        self.repeat = self.repeat.next();
-    }
+    pub fn cycle_repeat(&mut self) { self.repeat = self.repeat.next(); }
 
-    pub fn move_up(&mut self) {
-        if self.selected_index > 0 { self.selected_index -= 1; }
-    }
+    pub fn move_up(&mut self) { if self.selected_index > 0 { self.selected_index -= 1; } }
 
     pub fn move_down(&mut self) {
-        if self.selected_index + 1 < self.entries.len() {
-            self.selected_index += 1;
-        }
+        if self.selected_index + 1 < self.entries.len() { self.selected_index += 1; }
     }
 
     pub fn next(&mut self) -> bool {
         match self.repeat {
-            RepeatMode::One => {
-                true
-            }
+            RepeatMode::One => true,
             RepeatMode::All => {
                 if self.play_order.is_empty() { return false; }
                 self.play_pos = (self.play_pos + 1) % self.play_order.len();
@@ -155,16 +140,10 @@ impl Queue {
 
     pub fn prev(&mut self) -> bool {
         match self.repeat {
-            RepeatMode::One => {
-                true
-            }
+            RepeatMode::One => true,
             RepeatMode::All => {
                 if self.play_order.is_empty() { return false; }
-                self.play_pos = if self.play_pos == 0 {
-                    self.play_order.len() - 1
-                } else {
-                    self.play_pos - 1
-                };
+                self.play_pos = if self.play_pos == 0 { self.play_order.len() - 1 } else { self.play_pos - 1 };
                 self.selected_index = self.play_order[self.play_pos];
                 true
             }
@@ -183,23 +162,17 @@ impl Queue {
         if entry_idx >= self.entries.len() { return; }
         self.entries.remove(entry_idx);
         self.play_order.retain(|&i| i != entry_idx);
-        self.play_order = self.play_order.iter().map(|&i| {
-            if i > entry_idx { i - 1 } else { i }
-        }).collect();
+        self.play_order = self.play_order.iter().map(|&i| if i > entry_idx { i - 1 } else { i }).collect();
         if self.play_pos >= self.play_order.len() && self.play_pos > 0 {
             self.play_pos = self.play_order.len().saturating_sub(1);
         }
         if self.selected_index >= self.entries.len() && self.selected_index > 0 {
             self.selected_index = self.entries.len().saturating_sub(1);
         }
-        if let Some(&idx) = self.play_order.get(self.play_pos) {
-            self.selected_index = idx;
-        }
+        if let Some(&idx) = self.play_order.get(self.play_pos) { self.selected_index = idx; }
     }
 
-    pub fn remove_selected(&mut self) {
-        self.remove_at(self.selected_index);
-    }
+    pub fn remove_selected(&mut self) { self.remove_at(self.selected_index); }
 
     pub fn current_entry(&self) -> Option<&QueueEntry> {
         let idx = self.play_order.get(self.play_pos)?;
@@ -225,9 +198,7 @@ impl Queue {
 
     pub fn total_duration(&self) -> Duration {
         let total_secs: u64 = self.entries.iter()
-            .filter_map(|e| e.duration)
-            .map(|d| d.as_secs())
-            .sum();
+            .filter_map(|e| e.duration).map(|d| d.as_secs()).sum();
         Duration::from_secs(total_secs)
     }
 
@@ -237,23 +208,8 @@ impl Queue {
         let h = secs / 3600;
         let m = (secs % 3600) / 60;
         let s = secs % 60;
-        if h > 0 {
-            format!("{}h {:02}m {:02}s", h, m, s)
-        } else if m > 0 {
-            format!("{}m {:02}s", m, s)
-        } else {
-            format!("{}s", s)
-        }
-    }
-}
-
-fn lcg_shuffle(v: &mut [usize], seed: usize) {
-    let n = v.len();
-    if n <= 1 { return; }
-    let mut state = seed.wrapping_add(1);
-    for i in (1..n).rev() {
-        state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-        let j = state % (i + 1);
-        v.swap(i, j);
+        if h > 0 { format!("{}h {:02}m {:02}s", h, m, s) }
+        else if m > 0 { format!("{}m {:02}s", m, s) }
+        else { format!("{}s", s) }
     }
 }
